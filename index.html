@@ -1,0 +1,1369 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Хранители Кристаллов — Часть 1: Заколдованный Лес</title>
+<style>
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  image-rendering: pixelated;
+}
+
+body {
+  background: #0a0a0a;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  overflow: hidden;
+  font-family: monospace;
+}
+
+canvas {
+  border: 3px solid #2a5e1e;
+  background: #1a1a2e;
+  cursor: crosshair;
+}
+
+#ui-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+#dialog-box {
+  position: absolute;
+  bottom: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.9);
+  border: 3px solid #f0c040;
+  border-radius: 8px;
+  padding: 20px 30px;
+  color: #fff;
+  font-size: 16px;
+  max-width: 700px;
+  width: 80%;
+  display: none;
+  pointer-events: auto;
+  line-height: 1.6;
+}
+
+#dialog-box .speaker {
+  color: #f0c040;
+  font-weight: bold;
+  font-size: 18px;
+  margin-bottom: 8px;
+}
+
+#dialog-box .text {
+  color: #e0e0e0;
+}
+
+#dialog-box .continue {
+  color: #888;
+  font-size: 12px;
+  margin-top: 10px;
+  animation: blink 1s infinite;
+}
+
+@keyframes blink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
+}
+
+#start-screen, #death-screen, #win-screen {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  background: rgba(0,0,0,0.85);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  color: #fff;
+  pointer-events: auto;
+  z-index: 10;
+}
+
+#start-screen h1 {
+  font-size: 36px;
+  color: #4eff4e;
+  text-shadow: 0 0 20px #2a5e1e;
+  margin-bottom: 10px;
+}
+
+#start-screen h2 {
+  font-size: 22px;
+  color: #f0c040;
+  margin-bottom: 30px;
+}
+
+#start-screen p, #death-screen p {
+  font-size: 14px;
+  color: #aaa;
+  margin-bottom: 5px;
+}
+
+.btn {
+  background: #2a5e1e;
+  color: #fff;
+  border: 2px solid #4eff4e;
+  padding: 15px 40px;
+  font-size: 20px;
+  font-family: monospace;
+  cursor: pointer;
+  margin-top: 20px;
+  transition: all 0.3s;
+  pointer-events: auto;
+}
+
+.btn:hover {
+  background: #4eff4e;
+  color: #000;
+  transform: scale(1.1);
+}
+
+#death-screen h1 {
+  font-size: 36px;
+  color: #ff4444;
+  text-shadow: 0 0 20px #ff0000;
+}
+
+#win-screen h1 {
+  font-size: 36px;
+  color: #4eff4e;
+  text-shadow: 0 0 20px #00ff00;
+}
+
+#win-screen h2 {
+  font-size: 20px;
+  color: #f0c040;
+  margin: 15px 0;
+}
+
+#win-screen p {
+  color: #aaa;
+  font-size: 14px;
+}
+
+#hud {
+  position: absolute;
+  top: 15px;
+  left: 15px;
+  color: #fff;
+  font-size: 16px;
+  pointer-events: none;
+  z-index: 5;
+}
+
+#hud div {
+  margin-bottom: 5px;
+  text-shadow: 2px 2px 0 #000;
+}
+
+#mobile-controls {
+  position: absolute;
+  bottom: 10px;
+  left: 0;
+  width: 100%;
+  display: none;
+  justify-content: space-between;
+  padding: 0 20px;
+  pointer-events: auto;
+  z-index: 5;
+}
+
+.mobile-btn {
+  width: 60px;
+  height: 60px;
+  background: rgba(255,255,255,0.2);
+  border: 2px solid rgba(255,255,255,0.4);
+  border-radius: 50%;
+  color: #fff;
+  font-size: 24px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mobile-btn:active {
+  background: rgba(255,255,255,0.5);
+}
+
+#mobile-left-group {
+  display: flex;
+  gap: 10px;
+}
+
+#mobile-right-group {
+  display: flex;
+  gap: 10px;
+}
+
+@media (pointer: coarse) {
+  #mobile-controls { display: flex; }
+}
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div id="hud-hp">❤️ ❤️ ❤️ ❤️ ❤️</div>
+  <div id="hud-coins">🪙 0</div>
+  <div id="hud-keys">🔑 0</div>
+</div>
+
+<div id="dialog-box">
+  <div class="speaker"></div>
+  <div class="text"></div>
+  <div class="continue">▼ Нажмите чтобы продолжить</div>
+</div>
+
+<div id="start-screen">
+  <h1>🌲 Хранители Кристаллов</h1>
+  <h2>Часть 1: Заколдованный Лес</h2>
+  <p>WASD / Стрелки — движение</p>
+  <p>Пробел — прыжок</p>
+  <p>Клик мышью — атака мечом</p>
+  <button class="btn" onclick="startGame()">⚔️ Начать приключение</button>
+</div>
+
+<div id="death-screen" style="display:none">
+  <h1>💀 Вы погибли!</h1>
+  <p id="death-msg">Лес поглотил вас...</p>
+  <button class="btn" onclick="restartGame()">🔄 Попробовать снова</button>
+</div>
+
+<div id="win-screen" style="display:none">
+  <h1>🏆 Победа!</h1>
+  <h2>Зелёный Кристалл Природы получен!</h2>
+  <p id="win-stats"></p>
+  <button class="btn" onclick="goToPart2()">➡️ Часть 2: Ледяные Пещеры</button>
+</div>
+
+<div id="mobile-controls">
+  <div id="mobile-left-group">
+    <div class="mobile-btn" id="btn-left">◀</div>
+    <div class="mobile-btn" id="btn-right">▶</div>
+  </div>
+  <div id="mobile-right-group">
+    <div class="mobile-btn" id="btn-jump">▲</div>
+    <div class="mobile-btn" id="btn-attack">⚔</div>
+  </div>
+</div>
+
+<script>
+// ============ GAME ENGINE ============
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+// Responsive canvas
+function resizeCanvas() {
+  const maxW = Math.min(window.innerWidth - 20, 900);
+  const maxH = Math.min(window.innerHeight - 20, 500);
+  const ratio = 900 / 500;
+  
+  if (maxW / maxH > ratio) {
+    canvas.height = maxH;
+    canvas.width = maxH * ratio;
+  } else {
+    canvas.width = maxW;
+    canvas.height = maxW / ratio;
+  }
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+// Game dimensions (internal)
+const W = 900;
+const H = 500;
+const TILE = 32;
+
+// ============ PIXEL ART DRAWING ============
+function drawPixelRect(x, y, w, h, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, w, h);
+}
+
+function drawHero(x, y, frame, facingRight, attacking) {
+  const s = 28;
+  // Body
+  drawPixelRect(x+6, y+4, 16, 12, '#4a90d9'); // tunic
+  // Head
+  drawPixelRect(x+8, y-6, 12, 12, '#f5c6a0'); // skin
+  // Hair
+  drawPixelRect(x+7, y-8, 14, 6, '#5a3510');
+  // Eyes
+  if (facingRight) {
+    drawPixelRect(x+15, y-2, 3, 3, '#fff');
+    drawPixelRect(x+16, y-1, 2, 2, '#222');
+  } else {
+    drawPixelRect(x+10, y-2, 3, 3, '#fff');
+    drawPixelRect(x+10, y-1, 2, 2, '#222');
+  }
+  // Legs
+  const legOff = Math.sin(frame * 0.3) * 3;
+  drawPixelRect(x+8, y+16, 5, 8, '#3a3a6e');
+  drawPixelRect(x+15, y+16, 5, 8, '#3a3a6e');
+  // Boots
+  drawPixelRect(x+7, y+22, 7, 4, '#5a3510');
+  drawPixelRect(x+14, y+22, 7, 4, '#5a3510');
+  // Sword
+  if (attacking) {
+    if (facingRight) {
+      drawPixelRect(x+24, y-8, 4, 20, '#c0c0c0');
+      drawPixelRect(x+22, y+4, 8, 3, '#f0c040');
+    } else {
+      drawPixelRect(x, y-8, 4, 20, '#c0c0c0');
+      drawPixelRect(x-2, y+4, 8, 3, '#f0c040');
+    }
+  } else {
+    // Sword at rest
+    if (facingRight) {
+      drawPixelRect(x+22, y+2, 3, 14, '#c0c0c0');
+      drawPixelRect(x+20, y+12, 7, 3, '#f0c040');
+    } else {
+      drawPixelRect(x+3, y+2, 3, 14, '#c0c0c0');
+      drawPixelRect(x+1, y+12, 7, 3, '#f0c040');
+    }
+  }
+}
+
+function drawSlime(x, y, frame, type) {
+  const colors = {
+    green: ['#2ecc40', '#1a9e2c'],
+    red: ['#e74c3c', '#c0392b'],
+    purple: ['#9b59b6', '#7d3c98']
+  };
+  const c = colors[type] || colors.green;
+  const bounce = Math.abs(Math.sin(frame * 0.08)) * 4;
+  
+  // Body
+  drawPixelRect(x+4, y+8-bounce, 24, 18+bounce, c[0]);
+  drawPixelRect(x+2, y+14-bounce, 28, 12+bounce, c[0]);
+  drawPixelRect(x+6, y+6-bounce, 20, 4, c[0]);
+  
+  // Shine
+  drawPixelRect(x+8, y+10-bounce, 4, 4, c[1]);
+  
+  // Eyes
+  drawPixelRect(x+10, y+14-bounce, 4, 5, '#fff');
+  drawPixelRect(x+20, y+14-bounce, 4, 5, '#fff');
+  drawPixelRect(x+11, y+15-bounce, 2, 3, '#222');
+  drawPixelRect(x+21, y+15-bounce, 2, 3, '#222');
+}
+
+function drawBat(x, y, frame) {
+  const wingOff = Math.sin(frame * 0.2) * 8;
+  // Body
+  drawPixelRect(x+10, y+8, 12, 10, '#4a4a6a');
+  // Wings
+  drawPixelRect(x-2, y+4+wingOff, 12, 6, '#3a3a5a');
+  drawPixelRect(x+22, y+4-wingOff, 12, 6, '#3a3a5a');
+  // Eyes
+  drawPixelRect(x+12, y+10, 3, 3, '#ff4444');
+  drawPixelRect(x+19, y+10, 3, 3, '#ff4444');
+}
+
+function drawEnt(x, y, hp, maxHp, frame) {
+  // Trunk
+  drawPixelRect(x+16, y+10, 32, 50, '#5a3510');
+  drawPixelRect(x+12, y+15, 40, 40, '#6b4420');
+  // Roots
+  drawPixelRect(x+4, y+52, 16, 12, '#4a2a08');
+  drawPixelRect(x+44, y+52, 16, 12, '#4a2a08');
+  // Crown (leaves)
+  const sway = Math.sin(frame * 0.05) * 3;
+  drawPixelRect(x-4+sway, y-20, 72, 35, '#1a7a1a');
+  drawPixelRect(x+4+sway, y-30, 56, 20, '#2a9a2a');
+  drawPixelRect(x+12+sway, y-36, 40, 12, '#1a8a1a');
+  // Face
+  drawPixelRect(x+20, y+22, 6, 6, '#ff4444');
+  drawPixelRect(x+38, y+22, 6, 6, '#ff4444');
+  drawPixelRect(x+24, y+36, 16, 6, '#3a1a00');
+  // HP bar
+  const barW = 60;
+  drawPixelRect(x+2, y-45, barW+4, 10, '#333');
+  drawPixelRect(x+4, y-43, barW * (hp/maxHp), 6, hp > maxHp*0.3 ? '#2ecc40' : '#e74c3c');
+  
+  // Boss name
+  ctx.fillStyle = '#ff4444';
+  ctx.font = '12px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('🌳 Злой Энт', x+32, y-50);
+}
+
+function drawCoin(x, y, frame) {
+  const shimmer = Math.sin(frame * 0.1) * 2;
+  drawPixelRect(x+4+shimmer, y+2, 8-shimmer, 12, '#f0c040');
+  drawPixelRect(x+2+shimmer, y+4, 12-shimmer, 8, '#f0c040');
+  drawPixelRect(x+6, y+6, 4, 4, '#d4a020');
+}
+
+function drawKey(x, y, frame) {
+  const bob = Math.sin(frame * 0.08) * 3;
+  drawPixelRect(x+4, y+2+bob, 8, 8, '#f0c040');
+  drawPixelRect(x+6, y+4+bob, 4, 4, '#1a1a2e');
+  drawPixelRect(x+10, y+8+bob, 3, 12, '#f0c040');
+  drawPixelRect(x+10, y+16+bob, 6, 3, '#f0c040');
+}
+
+function drawHeart(x, y, frame) {
+  const pulse = Math.sin(frame * 0.1) * 1;
+  drawPixelRect(x+2-pulse, y+4, 5, 5, '#e74c3c');
+  drawPixelRect(x+9+pulse, y+4, 5, 5, '#e74c3c');
+  drawPixelRect(x+1-pulse, y+6, 14+pulse*2, 6, '#e74c3c');
+  drawPixelRect(x+3, y+12, 10, 3, '#e74c3c');
+  drawPixelRect(x+5, y+14, 6, 2, '#e74c3c');
+}
+
+function drawSpike(x, y) {
+  ctx.fillStyle = '#888';
+  ctx.beginPath();
+  ctx.moveTo(x, y+TILE);
+  ctx.lineTo(x+8, y+4);
+  ctx.lineTo(x+16, y+TILE);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x+12, y+TILE);
+  ctx.lineTo(x+20, y+2);
+  ctx.lineTo(x+28, y+TILE);
+  ctx.fill();
+}
+
+function drawCheckpoint(x, y, active, frame) {
+  // Flag pole
+  drawPixelRect(x+12, y, 4, TILE, '#888');
+  // Flag
+  const color = active ? '#4eff4e' : '#e74c3c';
+  const wave = active ? Math.sin(frame * 0.1) * 2 : 0;
+  drawPixelRect(x+16, y+2+wave, 14, 10, color);
+  drawPixelRect(x+16, y+4+wave, 12, 6, active ? '#2ecc40' : '#c0392b');
+}
+
+function drawDoor(x, y, locked) {
+  drawPixelRect(x+2, y+2, 28, 30, locked ? '#5a3510' : '#2ecc40');
+  drawPixelRect(x+4, y+4, 24, 26, locked ? '#4a2a08' : '#1a9e2c');
+  if (locked) {
+    drawPixelRect(x+12, y+14, 8, 8, '#f0c040');
+    drawPixelRect(x+14, y+18, 4, 8, '#d4a020');
+  } else {
+    drawPixelRect(x+10, y+12, 12, 16, '#0a5e0a');
+  }
+}
+
+// ============ TILE MAP ============
+// 0=air, 1=grass, 2=dirt, 3=stone, 4=spike, 5=coin, 6=key, 7=door, 8=checkpoint, 9=heart
+// E=enemy spawn, B=boss, S=start, P=platform(one-way)
+
+const LEVEL_DATA = [
+  // Section 1 - Tutorial area
+  "..............................................................................................",
+  "..............................................................................................",
+  "..S.......................................................................................B...",
+  "..............................................................................................",
+  "...........5.5.5...........5.5.........5.5.5.........9.......5.5.5.........6...................",
+  "..........1111111.........111..E......111111111.....1111.....111111111...111111.................",
+  "..............................................................................................",
+  "....5.5.......................................................................5.5.5............",
+  "...11111.......E.......4.4.4.4.......8.............E.......4.4.........11111111........11111...",
+  "...........111111......1111111111...1111111.......11111.....11111..........................7...",
+  ".............................................................5.5.5...........E........9..7...",
+  "1111111111111111111111111111111111111111111111111111111111111111111111..111..1111111..11111111..",
+  "2222222222222222222222222222222222222222222222222222222222222222222222..222..2222222..22222222..",
+  "2222222222222222222222222222222222222222222222222222222222222222222222..222..2222222..22222222..",
+  "2222222222222222222222222222222222222222222222222222222222222222222222..222..2222222..22222222..",
+];
+
+let tiles = [];
+let entities = [];
+let player = null;
+let camera = { x: 0, y: 0 };
+let gameState = 'start'; // start, dialog, playing, boss, dead, win
+let frameCount = 0;
+let coins = 0;
+let keys = 0;
+let checkpointX = 0;
+let checkpointY = 0;
+let particles = [];
+let screenShake = 0;
+let dialogQueue = [];
+let currentDialog = null;
+let bossDefeated = false;
+let boss = null;
+
+// ============ LEVEL LOADING ============
+function loadLevel() {
+  tiles = [];
+  entities = [];
+  particles = [];
+  coins = 0;
+  keys = 0;
+  bossDefeated = false;
+  boss = null;
+  
+  for (let row = 0; row < LEVEL_DATA.length; row++) {
+    tiles[row] = [];
+    for (let col = 0; col < LEVEL_DATA[row].length; col++) {
+      const ch = LEVEL_DATA[row][col];
+      tiles[row][col] = 0;
+      
+      switch(ch) {
+        case '1': tiles[row][col] = 1; break;
+        case '2': tiles[row][col] = 2; break;
+        case '3': tiles[row][col] = 3; break;
+        case '4': tiles[row][col] = 4; break;
+        case '7': tiles[row][col] = 7; break;
+        case '8': tiles[row][col] = 8; break;
+        case '5':
+          entities.push({ type: 'coin', x: col*TILE, y: row*TILE, alive: true });
+          break;
+        case '6':
+          entities.push({ type: 'key', x: col*TILE, y: row*TILE, alive: true });
+          break;
+        case '9':
+          entities.push({ type: 'heart', x: col*TILE, y: row*TILE, alive: true });
+          break;
+        case 'S':
+          player = createPlayer(col*TILE, row*TILE);
+          checkpointX = col*TILE;
+          checkpointY = row*TILE;
+          break;
+        case 'E':
+          entities.push(createEnemy(col*TILE, row*TILE));
+          break;
+        case 'B':
+          boss = createBoss(col*TILE, row*TILE);
+          break;
+      }
+    }
+  }
+}
+
+function createPlayer(x, y) {
+  return {
+    x, y,
+    vx: 0, vy: 0,
+    w: 28, h: 28,
+    hp: 5, maxHp: 5,
+    facingRight: true,
+    grounded: false,
+    attacking: false,
+    attackTimer: 0,
+    invincible: 0,
+    jumpCount: 0,
+    maxJumps: 2, // Double jump!
+    frame: 0,
+    coyoteTime: 0,
+    jumpBuffer: 0
+  };
+}
+
+function createEnemy(x, y) {
+  const types = ['green', 'red', 'purple'];
+  const type = types[Math.floor(Math.random() * types.length)];
+  return {
+    type: 'enemy',
+    enemyType: type,
+    x, y,
+    vx: (Math.random() > 0.5 ? 1 : -1) * (type === 'red' ? 2 : 1.2),
+    vy: 0,
+    w: 28, h: 26,
+    hp: type === 'purple' ? 3 : (type === 'red' ? 2 : 1),
+    alive: true,
+    frame: Math.random() * 100,
+    startX: x,
+    patrolRange: 100 + Math.random() * 80
+  };
+}
+
+function createBoss(x, y) {
+  return {
+    x, y: y - 32,
+    w: 64, h: 64,
+    hp: 15,
+    maxHp: 15,
+    alive: true,
+    phase: 1,
+    attackTimer: 0,
+    frame: 0,
+    vx: 0, vy: 0,
+    invincible: 0,
+    shaking: 0
+  };
+}
+
+// ============ INPUT ============
+const keysDown = {};
+let mouseX = 0, mouseY = 0;
+let mouseClicked = false;
+
+document.addEventListener('keydown', (e) => {
+  keysDown[e.code] = true;
+  if (e.code === 'Space') e.preventDefault();
+  
+  if (gameState === 'dialog') {
+    advanceDialog();
+  }
+});
+document.addEventListener('keyup', (e) => keysDown[e.code] = false);
+
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  mouseX = (e.clientX - rect.left) * (W / canvas.width);
+  mouseY = (e.clientY - rect.top) * (H / canvas.height);
+});
+
+canvas.addEventListener('click', (e) => {
+  if (gameState === 'dialog') {
+    advanceDialog();
+    return;
+  }
+  mouseClicked = true;
+});
+
+// Touch dialog
+document.getElementById('dialog-box').addEventListener('click', () => {
+  if (gameState === 'dialog') advanceDialog();
+});
+
+// Mobile controls
+let mobileLeft = false, mobileRight = false, mobileJump = false, mobileAttack = false;
+
+function setupMobileBtn(id, onDown, onUp) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('touchstart', (e) => { e.preventDefault(); onDown(); });
+  el.addEventListener('touchend', (e) => { e.preventDefault(); onUp(); });
+}
+
+setupMobileBtn('btn-left', () => mobileLeft = true, () => mobileLeft = false);
+setupMobileBtn('btn-right', () => mobileRight = true, () => mobileRight = false);
+setupMobileBtn('btn-jump', () => { mobileJump = true; if(gameState==='dialog') advanceDialog(); }, () => mobileJump = false);
+setupMobileBtn('btn-attack', () => { mobileAttack = true; mouseClicked = true; }, () => mobileAttack = false);
+
+// ============ DIALOG SYSTEM ============
+const STORY_INTRO = [
+  { speaker: '📜 Рассказчик', text: 'Мир погрузился во тьму... Злой колдун Мракос украл три магических кристалла.' },
+  { speaker: '📜 Рассказчик', text: 'Без кристаллов солнце гаснет, реки замерзают, а леса гибнут.' },
+  { speaker: '🧙 Мудрец Элдар', text: 'Юный герой! Ты — последняя надежда нашего мира!' },
+  { speaker: '🧙 Мудрец Элдар', text: 'Первый кристалл — Кристалл Природы — спрятан в Заколдованном Лесу.' },
+  { speaker: '🧙 Мудрец Элдар', text: 'Его охраняет Злой Энт — древнее дерево, обращённое Мракосом во тьму.' },
+  { speaker: '🧙 Мудрец Элдар', text: 'Возьми этот меч. Собирай монеты, находи ключи и будь осторожен!' },
+  { speaker: '⚔️ Герой', text: 'Я не подведу! Отправляюсь в путь!' },
+];
+
+const BOSS_INTRO = [
+  { speaker: '🌳 Злой Энт', text: 'КРРР... Ты осмелился войти в МОЙ лес?!' },
+  { speaker: '🌳 Злой Энт', text: 'Кристалл Природы принадлежит Мракосу! Ты не получишь его!' },
+  { speaker: '⚔️ Герой', text: 'Я верну кристалл и освобожу лес от тьмы!' },
+  { speaker: '🌳 Злой Энт', text: 'ТОГДА УМРИ! КРРРАААА!' },
+];
+
+const BOSS_DEFEATED = [
+  { speaker: '🌳 Злой Энт', text: 'Нет... как ты мог... победить меня...' },
+  { speaker: '🌳 Злой Энт', text: 'Спасибо, юный герой... Мракос... контролировал... меня...' },
+  { speaker: '📜 Рассказчик', text: 'Злой Энт рассыпался, и из него выпал сияющий зелёный кристалл!' },
+  { speaker: '⚔️ Герой', text: '🟢 Кристалл Природы получен! Один из трёх!' },
+  { speaker: '🧙 Мудрец Элдар', text: 'Молодец! Лес начинает оживать! Но впереди — Ледяные Пещеры...' },
+];
+
+function showDialog(dialogs) {
+  dialogQueue = [...dialogs];
+  gameState = 'dialog';
+  advanceDialog();
+}
+
+function advanceDialog() {
+  if (dialogQueue.length === 0) {
+    document.getElementById('dialog-box').style.display = 'none';
+    currentDialog = null;
+    
+    if (bossDefeated) {
+      gameState = 'win';
+      showWinScreen();
+    } else {
+      gameState = 'playing';
+    }
+    return;
+  }
+  
+  currentDialog = dialogQueue.shift();
+  const box = document.getElementById('dialog-box');
+  box.style.display = 'block';
+  box.querySelector('.speaker').textContent = currentDialog.speaker;
+  box.querySelector('.text').textContent = currentDialog.text;
+}
+
+// ============ PHYSICS & COLLISION ============
+function getTile(px, py) {
+  const col = Math.floor(px / TILE);
+  const row = Math.floor(py / TILE);
+  if (row < 0 || row >= tiles.length || col < 0 || col >= (tiles[0]?.length || 0)) return 0;
+  return tiles[row][col];
+}
+
+function isSolid(tileType) {
+  return tileType === 1 || tileType === 2 || tileType === 3;
+}
+
+function isLockedDoor(tileType) {
+  return tileType === 7;
+}
+
+function collideRect(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function moveEntity(ent, gravity = 0.5, friction = 0.85) {
+  // Gravity
+  ent.vy += gravity;
+  if (ent.vy > 12) ent.vy = 12;
+  
+  // Move X
+  ent.x += ent.vx;
+  
+  // Collide X
+  for (let row = 0; row < tiles.length; row++) {
+    for (let col = 0; col < (tiles[row]?.length || 0); col++) {
+      const t = tiles[row][col];
+      if (isSolid(t) || (isLockedDoor(t) && keys < 1)) {
+        const tileRect = { x: col*TILE, y: row*TILE, w: TILE, h: TILE };
+        if (collideRect(ent, tileRect)) {
+          if (ent.vx > 0) ent.x = tileRect.x - ent.w;
+          else if (ent.vx < 0) ent.x = tileRect.x + TILE;
+          ent.vx = 0;
+        }
+      }
+    }
+  }
+  
+  // Move Y
+  ent.y += ent.vy;
+  ent.grounded = false;
+  
+  // Collide Y
+  for (let row = 0; row < tiles.length; row++) {
+    for (let col = 0; col < (tiles[row]?.length || 0); col++) {
+      const t = tiles[row][col];
+      if (isSolid(t) || (isLockedDoor(t) && keys < 1)) {
+        const tileRect = { x: col*TILE, y: row*TILE, w: TILE, h: TILE };
+        if (collideRect(ent, tileRect)) {
+          if (ent.vy > 0) {
+            ent.y = tileRect.y - ent.h;
+            ent.vy = 0;
+            ent.grounded = true;
+          } else if (ent.vy < 0) {
+            ent.y = tileRect.y + TILE;
+            ent.vy = 0;
+          }
+        }
+      }
+    }
+  }
+}
+
+// ============ PARTICLES ============
+function spawnParticles(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x, y,
+      vx: (Math.random() - 0.5) * 6,
+      vy: (Math.random() - 0.5) * 6 - 2,
+      life: 30 + Math.random() * 30,
+      color,
+      size: 2 + Math.random() * 4
+    });
+  }
+}
+
+function updateParticles() {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.1;
+    p.life--;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+}
+
+function drawParticles() {
+  particles.forEach(p => {
+    ctx.globalAlpha = p.life / 60;
+    drawPixelRect(p.x - camera.x, p.y - camera.y, p.size, p.size, p.color);
+  });
+  ctx.globalAlpha = 1;
+}
+
+// ============ PLAYER UPDATE ============
+function updatePlayer() {
+  const p = player;
+  if (!p) return;
+  
+  p.frame++;
+  
+  // Input
+  const left = keysDown['ArrowLeft'] || keysDown['KeyA'] || mobileLeft;
+  const right = keysDown['ArrowRight'] || keysDown['KeyD'] || mobileRight;
+  const jumpKey = keysDown['Space'] || keysDown['ArrowUp'] || keysDown['KeyW'] || mobileJump;
+  
+  // Movement
+  const accel = 0.6;
+  const maxSpeed = 4;
+  
+  if (left) {
+    p.vx -= accel;
+    p.facingRight = false;
+  }
+  if (right) {
+    p.vx += accel;
+    p.facingRight = true;
+  }
+  
+  if (!left && !right) {
+    p.vx *= 0.8;
+    if (Math.abs(p.vx) < 0.1) p.vx = 0;
+  }
+  
+  if (p.vx > maxSpeed) p.vx = maxSpeed;
+  if (p.vx < -maxSpeed) p.vx = -maxSpeed;
+  
+  // Coyote time & jump buffer
+  if (p.grounded) {
+    p.coyoteTime = 8;
+    p.jumpCount = 0;
+  } else {
+    p.coyoteTime--;
+  }
+  
+  if (jumpKey) p.jumpBuffer = 6;
+  else p.jumpBuffer--;
+  
+  // Jump
+  if (p.jumpBuffer > 0) {
+    if (p.coyoteTime > 0 && p.jumpCount === 0) {
+      p.vy = -10;
+      p.jumpCount = 1;
+      p.coyoteTime = 0;
+      p.jumpBuffer = 0;
+      spawnParticles(p.x + 14, p.y + 28, '#aaa', 5);
+    } else if (p.jumpCount === 1 && !p.grounded) {
+      p.vy = -9;
+      p.jumpCount = 2;
+      p.jumpBuffer = 0;
+      spawnParticles(p.x + 14, p.y + 28, '#88f', 8);
+    }
+  }
+  
+  // Reset jump on key release for better control
+  if (!jumpKey) {
+    if (p.vy < -3) p.vy = -3; // variable jump height
+  }
+  
+  // Attack
+  if (mouseClicked && p.attackTimer <= 0) {
+    p.attacking = true;
+    p.attackTimer = 20;
+    mouseClicked = false;
+    
+    // Check sword hit area
+    const swordRect = {
+      x: p.facingRight ? p.x + p.w : p.x - 24,
+      y: p.y - 8,
+      w: 28,
+      h: 30
+    };
+    
+    // Hit enemies
+    entities.forEach(ent => {
+      if (ent.type === 'enemy' && ent.alive && collideRect(swordRect, ent)) {
+        ent.hp--;
+        ent.vx = p.facingRight ? 5 : -5;
+        ent.vy = -3;
+        spawnParticles(ent.x + 14, ent.y + 10, '#ff0', 10);
+        screenShake = 5;
+        
+        if (ent.hp <= 0) {
+          ent.alive = false;
+          spawnParticles(ent.x + 14, ent.y + 10, '#2ecc40', 20);
+          coins += 2;
+        }
+      }
+    });
+    
+    // Hit boss
+    if (boss && boss.alive && boss.invincible <= 0 && collideRect(swordRect, boss)) {
+      boss.hp--;
+      boss.invincible = 15;
+      boss.shaking = 10;
+      spawnParticles(boss.x + 32, boss.y + 30, '#ff0', 15);
+      screenShake = 8;
+      
+      if (boss.hp <= 7 && boss.phase === 1) {
+        boss.phase = 2;
+      }
+      
+      if (boss.hp <= 0) {
+        boss.alive = false;
+        bossDefeated = true;
+        spawnParticles(boss.x + 32, boss.y + 30, '#4eff4e', 50);
+        screenShake = 20;
+        showDialog(BOSS_DEFEATED);
+      }
+    }
+  } else {
+    mouseClicked = false;
+  }
+  
+  if (p.attackTimer > 0) p.attackTimer--;
+  if (p.attackTimer <= 10) p.attacking = false;
+  
+  // Invincibility
+  if (p.invincible > 0) p.invincible--;
+  
+  // Physics
+  moveEntity(p);
+  
+  // Spikes
+  const centerCol = Math.floor((p.x + p.w/2) / TILE);
+  const bottomRow = Math.floor((p.y + p.h) / TILE);
+  const feetRow = Math.floor((p.y + p.h - 2) / TILE);
+  
+  for (let checkCol = Math.floor(p.x/TILE); checkCol <= Math.floor((p.x+p.w)/TILE); checkCol++) {
+    if (getTile(checkCol * TILE, feetRow * TILE) === 4 && p.invincible <= 0) {
+      hurtPlayer(1);
+    }
+  }
+  
+  // Collect items
+  entities.forEach(ent => {
+    if (!ent.alive) return;
+    if (ent.type === 'coin' && collideRect(p, { x: ent.x, y: ent.y, w: 16, h: 16 })) {
+      ent.alive = false;
+      coins++;
+      spawnParticles(ent.x + 8, ent.y + 8, '#f0c040', 8);
+    }
+    if (ent.type === 'key' && collideRect(p, { x: ent.x, y: ent.y, w: 16, h: 24 })) {
+      ent.alive = false;
+      keys++;
+      spawnParticles(ent.x + 8, ent.y + 12, '#f0c040', 15);
+    }
+    if (ent.type === 'heart' && collideRect(p, { x: ent.x, y: ent.y, w: 16, h: 16 })) {
+      if (p.hp < p.maxHp) {
+        ent.alive = false;
+        p.hp++;
+        spawnParticles(ent.x + 8, ent.y + 8, '#e74c3c', 10);
+      }
+    }
+  });
+  
+  // Door - unlock
+  for (let row = 0; row < tiles.length; row++) {
+    for (let col = 0; col < (tiles[row]?.length || 0); col++) {
+      if (tiles[row][col] === 7 && keys > 0) {
+        const doorRect = { x: col*TILE, y: row*TILE, w: TILE, h: TILE };
+        if (collideRect(p, { x: p.x-4, y: p.y-4, w: p.w+8, h: p.h+8 }) &&
+            Math.abs(p.x - doorRect.x) < TILE*2 && Math.abs(p.y - doorRect.y) < TILE*2) {
+          // Unlock near door
+        }
+        if (collideRect(p, doorRect)) {
+          tiles[row][col] = 0;
+          keys--;
+          spawnParticles(col*TILE+16, row*TILE+16, '#4eff4e', 20);
+        }
+      }
+    }
+  }
+  
+  // Checkpoints
+  for (let row = 0; row < tiles.length; row++) {
+    for (let col = 0; col < (tiles[row]?.length || 0); col++) {
+      if (tiles[row][col] === 8) {
+        if (collideRect(p, { x: col*TILE, y: row*TILE, w: TILE, h: TILE })) {
+          checkpointX = col * TILE;
+          checkpointY = (row-1) * TILE;
+          tiles[row][col] = 18; // activated checkpoint
+        }
+      }
+    }
+  }
+  
+  // Enemy collision
+  entities.forEach(ent => {
+    if (ent.type === 'enemy' && ent.alive && p.invincible <= 0 && collideRect(p, ent)) {
+      hurtPlayer(1);
+    }
+  });
+  
+  // Boss collision
+  if (boss && boss.alive && p.invincible <= 0 && collideRect(p, boss)) {
+    hurtPlayer(1);
+  }
+  
+  // Boss trigger zone
+  if (boss && boss.alive && !boss.triggered && Math.abs(p.x - boss.x) < 150) {
+    boss.triggered = true;
+    showDialog(BOSS_INTRO);
+    gameState = 'dialog';
+  }
+  
+  // Fall death
+  if (p.y > tiles.length * TILE + 100) {
+    hurtPlayer(99);
+  }
+  
+  // Camera
+  camera.x += (p.x - W/2 + 14 - camera.x) * 0.1;
+  camera.y += (p.y - H/2 + 14 - camera.y) * 0.08;
+  
+  if (camera.x < 0) camera.x = 0;
+  if (camera.y < -50) camera.y = -50;
+  
+  const maxCamX = (tiles[0]?.length || 0) * TILE - W;
+  if (camera.x > maxCamX) camera.x = maxCamX;
+  
+  // HUD update
+  let hearts = '';
+  for (let i = 0; i < p.maxHp; i++) {
+    hearts += i < p.hp ? '❤️ ' : '🖤 ';
+  }
+  document.getElementById('hud-hp').textContent = hearts;
+  document.getElementById('hud-coins').textContent = '🪙 ' + coins;
+  document.getElementById('hud-keys').textContent = '🔑 ' + keys;
+}
+
+function hurtPlayer(dmg) {
+  if (player.invincible > 0) return;
+  player.hp -= dmg;
+  player.invincible = 60;
+  player.vy = -5;
+  screenShake = 10;
+  spawnParticles(player.x + 14, player.y + 10, '#ff4444', 15);
+  
+  if (player.hp <= 0) {
+    gameState = 'dead';
+    document.getElementById('death-screen').style.display = 'flex';
+  }
+}
+
+// ============ ENEMY UPDATE ============
+function updateEnemies() {
+  entities.forEach(ent => {
+    if (ent.type !== 'enemy' || !ent.alive) return;
+    
+    ent.frame++;
+    
+    // Patrol
+    if (Math.abs(ent.x - ent.startX) > ent.patrolRange) {
+      ent.vx *= -1;
+    }
+    
+    // Edge detection
+    const nextCol = Math.floor((ent.x + (ent.vx > 0 ? ent.w + 4 : -4)) / TILE);
+    const feetRow = Math.floor((ent.y + ent.h + 4) / TILE);
+    if (getTile(nextCol * TILE, feetRow * TILE) === 0 && ent.grounded) {
+      ent.vx *= -1;
+    }
+    
+    moveEntity(ent);
+  });
+}
+
+// ============ BOSS UPDATE ============
+function updateBoss() {
+  if (!boss || !boss.alive) return;
+  
+  boss.frame++;
+  if (boss.invincible > 0) boss.invincible--;
+  if (boss.shaking > 0) boss.shaking--;
+  
+  // Boss AI
+  boss.attackTimer++;
+  
+  if (boss.phase === 1) {
+    // Phase 1: Spawn slimes every 120 frames
+    if (boss.attackTimer % 120 === 0) {
+      const enemy = createEnemy(boss.x + Math.random() * 100 - 50, boss.y - 32);
+      enemy.startX = enemy.x;
+      entities.push(enemy);
+      spawnParticles(enemy.x + 14, enemy.y + 14, '#2ecc40', 10);
+    }
+  } else {
+    // Phase 2: More aggressive - spawn faster + throw projectiles
+    if (boss.attackTimer % 80 === 0) {
+      const enemy = createEnemy(boss.x + Math.random() * 120 - 60, boss.y - 32);
+      enemy.enemyType = 'red';
+      enemy.vx *= 1.5;
+      enemy.startX = enemy.x;
+      entities.push(enemy);
+      spawnParticles(enemy.x + 14, enemy.y + 14, '#e74c3c', 10);
+    }
+    
+    // Projectiles
+    if (boss.attackTimer % 60 === 0 && player) {
+      const dx = player.x - boss.x;
+      entities.push({
+        type: 'enemy',
+        enemyType: 'purple',
+        x: boss.x + 20, y: boss.y + 20,
+        vx: dx > 0 ? 3 : -3,
+        vy: -2,
+        w: 20, h: 20,
+        hp: 1,
+        alive: true,
+        frame: 0,
+        startX: boss.x,
+        patrolRange: 500
+      });
+    }
+  }
+}
+
+// ============ RENDERING ============
+function drawBackground() {
+  // Sky gradient
+  const gradient = ctx.createLinearGradient(0, 0, 0, H);
+  gradient.addColorStop(0, '#0d1b2a');
+  gradient.addColorStop(0.5, '#1b2838');
+  gradient.addColorStop(1, '#162447');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, W, H);
+  
+  // Stars
+  ctx.fillStyle = '#fff';
+  for (let i = 0; i < 50; i++) {
+    const sx = (i * 137.5 + Math.sin(i * 0.5 + frameCount * 0.01) * 3) % W;
+    const sy = (i * 97.3) % (H * 0.6);
+    const size = (i % 3 === 0) ? 2 : 1;
+    ctx.globalAlpha = 0.3 + Math.sin(frameCount * 0.02 + i) * 0.3;
+    ctx.fillRect(sx, sy, size, size);
+  }
+  ctx.globalAlpha = 1;
+  
+  // Moon
+  drawPixelRect(W - 100, 40, 40, 40, '#f0e68c');
+  drawPixelRect(W - 90, 35, 20, 10, '#f0e68c');
+  
+  // Background trees (parallax)
+  const px = camera.x * 0.3;
+  for (let i = 0; i < 15; i++) {
+    const tx = i * 120 - (px % 120) - 60;
+    const th = 80 + (i * 37 % 60);
+    ctx.fillStyle = '#0a2e0a';
+    ctx.fillRect(tx + 20, H - th - 40, 20, th + 40);
+    ctx.fillRect(tx, H - th - 20, 60, 40);
+    ctx.fillRect(tx + 10, H - th - 40, 40, 30);
+    ctx.fillRect(tx + 15, H - th - 55, 30, 20);
+  }
+  
+  // Far trees
+  const px2 = camera.x * 0.15;
+  for (let i = 0; i < 10; i++) {
+    const tx = i * 160 - (px2 % 160) - 40;
+    ctx.fillStyle = '#061a06';
+    ctx.fillRect(tx + 30, H - 140, 16, 140);
+    ctx.fillRect(tx, H - 130, 76, 50);
+    ctx.fillRect(tx + 10, H - 155, 56, 35);
+    ctx.fillRect(tx + 20, H - 170, 36, 20);
+  }
+}
+
+function drawTiles() {
+  const startCol = Math.floor(camera.x / TILE) - 1;
+  const endCol = Math.ceil((camera.x + W) / TILE) + 1;
+  const startRow = Math.floor(camera.y / TILE) - 1;
+  const endRow = Math.ceil((camera.y + H) / TILE) + 1;
+  
+  for (let row = startRow; row <= endRow; row++) {
+    for (let col = startCol; col <= endCol; col++) {
+      if (row < 0 || row >= tiles.length || col < 0 || col >= (tiles[row]?.length || 0)) continue;
+      
+      const t = tiles[row][col];
+      const dx = col * TILE - camera.x;
+      const dy = row * TILE - camera.y;
+      
+      switch(t) {
+        case 1: // Grass
+          drawPixelRect(dx, dy, TILE, TILE, '#2d5a1e');
+          drawPixelRect(dx, dy, TILE, 6, '#3a8a2a');
+          // Grass blades
+          drawPixelRect(dx+4, dy-3, 2, 5, '#4eff4e');
+          drawPixelRect(dx+14, dy-4, 2, 6, '#3adf3a');
+          drawPixelRect(dx+24, dy-2, 2, 4, '#4eff4e');
+          break;
+        case 2: // Dirt
+          drawPixelRect(dx, dy, TILE, TILE, '#3a2510');
+          drawPixelRect(dx+4, dy+8, 4, 4, '#4a3520');
+          drawPixelRect(dx+18, dy+14, 6, 6, '#2a1808');
+          break;
+        case 3: // Stone
+          drawPixelRect(dx, dy, TILE, TILE, '#555');
+          drawPixelRect(dx+2, dy+2, TILE-4, TILE-4, '#666');
+          drawPixelRect(dx+4, dy+4, 8, 6, '#777');
+          break;
+        case 4: // Spike
+          drawSpike(dx, dy);
+          break;
+        case 7: // Door
+          drawDoor(dx, dy, keys < 1);
+          break;
+        case 8: // Checkpoint inactive
+          drawCheckpoint(dx, dy, false, frameCount);
+          break;
+        case 18: // Checkpoint active
+          drawCheckpoint(dx, dy, true, frameCount);
+          break;
+      }
+    }
+  }
+}
+
+function drawEntities() {
+  entities.forEach(ent => {
+    if (!ent.alive) return;
+    
+    const dx = ent.x - camera.x;
+    const dy = ent.y - camera.y;
+    
+    if (dx < -50 || dx > W + 50 || dy < -50 || dy > H + 50) return;
+    
+    switch(ent.type) {
+      case 'coin':
+        drawCoin(dx, dy, frameCount);
+        break;
+      case 'key':
+        drawKey(dx, dy, frameCount);
+        break;
+      case 'heart':
+        drawHeart(dx, dy, frameCount);
+        break;
+      case 'enemy':
+        if (ent.enemyType === 'bat') {
+          drawBat(dx, dy, ent.frame);
+        } else {
+          drawSlime(dx, dy, ent.frame, ent.enemyType);
+        }
+        break;
+    }
+  });
+  
+  // Draw boss
+  if (boss && boss.alive) {
+    let bx = boss.x - camera.x;
+    let by = boss.y - camera.y;
+    if (boss.shaking > 0) {
+      bx += Math.sin(frameCount * 2) * 3;
+    }
+    drawEnt(bx, by, boss.hp, boss.maxHp, boss.frame);
+  }
+  
+  // Draw player
+  if (player) {
+    const px = player.x - camera.x;
+    const py = player.y - camera.y;
+    
+    if (player.invincible > 0 && frameCount % 4 < 2) return; // flash
+    
+    drawHero(px, py, player.frame, player.facingRight, player.attacking);
+  }
+}
+
+// ============ GAME LOOP ============
+function update() {
+  if (gameState !== 'playing' && gameState !== 'boss') return;
+  
+  frameCount++;
+  
+  updatePlayer();
+  updateEnemies();
+  updateBoss();
+  updateParticles();
+  
+  if (screenShake > 0) screenShake--;
+}
+
+function draw() {
+  // Scale canvas
+  ctx.save();
+  ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+  
+  // Screen shake
+  if (screenShake > 0) {
+    ctx.translate(
+      Math.sin(frameCount * 3) * screenShake * 0.5,
+      Math.cos(frameCount * 4) * screenShake * 0.5
+    );
+  }
+  
+  // Clear
+  ctx.clearRect(0, 0, W, H);
+  
+  drawBackground();
+  drawTiles();
+  drawEntities();
+  drawParticles();
+  
+  // Crystal effect on boss area (if boss alive)
+  if (boss && boss.alive) {
+    const gx = boss.x + 32 - camera.x;
+    const gy = boss.y - 20 - camera.y;
+    ctx.globalAlpha = 0.3 + Math.sin(frameCount * 0.05) * 0.1;
+    drawPixelRect(gx - 8, gy - 8, 16, 16, '#4eff4e');
+    drawPixelRect(gx - 4, gy - 12, 8, 24, '#4eff4e');
+    ctx.globalAlpha = 1;
+  }
+  
+  ctx.restore();
+}
+
+function gameLoop() {
+  update();
+  draw();
+  requestAnimationFrame(gameLoop);
+}
+
+// ============ GAME CONTROLS ============
+function startGame() {
+  document.getElementById('start-screen').style.display = 'none';
+  loadLevel();
+  showDialog(STORY_INTRO);
+  gameLoop();
+}
+
+function restartGame() {
+  document.getElementById('death-screen').style.display = 'none';
+  loadLevel();
+  player.x = checkpointX;
+  player.y = checkpointY;
+  gameState = 'playing';
+}
+
+function showWinScreen() {
+  document.getElementById('win-screen').style.display = 'flex';
+  document.getElementById('win-stats').textContent = 
+    `Собрано монет: ${coins} | Время: ${Math.floor(frameCount/60)} сек`;
+}
+
+function goToPart2() {
+  alert('🏔️ Часть 2: Ледяные Пещеры — скоро!');
+}
+</script>
+
+</body>
+</html>
